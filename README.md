@@ -147,7 +147,7 @@ All components work together to provide a seamless payment experience.
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/payflow.git
+git clone https://github.com/Finrail/PayFlow.git
 cd payflow
 
 # Install dependencies
