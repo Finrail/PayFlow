@@ -4,6 +4,10 @@
 
 PayFlow makes it easy for businesses to accept Stellar payments without dealing with the complexity of blockchain transactions, payment monitoring, or webhooks. We handle the technical details so you can focus on your business.
 
+[![CI](https://github.com/Finrail/PayFlow/workflows/CI/badge.svg)](https://github.com/Finrail/PayFlow/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![npm version](https://badge.fury.io/js/%40payflow%2Fsdk.svg)](https://badge.fury.io/js/%40payflow%2Fsdk)
+
 ---
 
 ## 🎯 What is PayFlow?

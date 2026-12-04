@@ -401,4 +401,13 @@ Contributors will be recognized in:
 - Release notes
 - Project documentation
 
+### Contributors
+
+We appreciate all contributions to PayFlow. Thank you to everyone who has helped make this project better!
+
+- **Nemenwa** - Initial development and architecture
+- **Finrail Team** - Project maintenance and direction
+
+If you've contributed and aren't listed here, please add yourself or open a PR to be added!
+
 Thank you for contributing to PayFlow! 🚀

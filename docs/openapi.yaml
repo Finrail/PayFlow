@@ -1,0 +1,721 @@
+openapi: 3.0.3
+info:
+  title: PayFlow API
+  description: |
+    Open-source payment infrastructure for the Stellar network.
+
+    PayFlow makes it easy for businesses to accept Stellar payments without dealing with the complexity of blockchain transactions, payment monitoring, or webhooks.
+
+    ## Authentication
+
+    Most endpoints require authentication via JWT token or API key. Include the token in the `Authorization` header:
+
+    ```
+    Authorization: Bearer <your-token>
+    ```
+
+    ## Rate Limiting
+
+    API requests are rate limited. The rate limit headers are included in responses:
+
+    - `X-RateLimit-Limit`: Total requests allowed
+    - `X-RateLimit-Remaining`: Remaining requests
+    - `X-RateLimit-Reset`: Unix timestamp when limit resets
+
+  version: 0.1.0
+  contact:
+    name: PayFlow Support
+    email: support@payflow.io
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3001/api/v1
+    description: Local development server
+  - url: https://api.payflow.io/api/v1
+    description: Production server
+
+tags:
+  - name: Authentication
+    description: User authentication and token management
+  - name: Payment Intents
+    description: Payment intent creation and management
+  - name: Invoices
+    description: Invoice creation and management
+  - name: API Keys
+    description: API key management
+  - name: Checkout
+    description: Public checkout endpoints (no authentication required)
+
+paths:
+  /auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register a new merchant
+      description: Create a new merchant account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Merchant registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Email already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Login
+      description: Authenticate and receive a JWT token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/me:
+    get:
+      tags:
+        - Authentication
+      summary: Get current user
+      description: Get the currently authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /payment-intents:
+    post:
+      tags:
+        - Payment Intents
+      summary: Create payment intent
+      description: Create a new payment intent
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          description: Unique key to prevent duplicate payments
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentIntentRequest'
+      responses:
+        '201':
+          description: Payment intent created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentIntent'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags:
+        - Payment Intents
+      summary: List payment intents
+      description: List all payment intents for the authenticated merchant
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [CREATED, PENDING, CONFIRMED, FAILED, EXPIRED]
+      responses:
+        '200':
+          description: List of payment intents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentIntent'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /payment-intents/{id}:
+    get:
+      tags:
+        - Payment Intents
+      summary: Get payment intent
+      description: Get a specific payment intent by ID
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payment intent retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentIntent'
+        '404':
+          description: Payment intent not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /payment-intents/checkout/{id}:
+    get:
+      tags:
+        - Checkout
+      summary: Get payment intent for checkout
+      description: Public endpoint to get payment intent details for checkout page
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payment intent retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentIntent'
+        '404':
+          description: Payment intent not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /payment-intents/checkout/{id}/submit:
+    post:
+      tags:
+        - Checkout
+      summary: Submit transaction hash
+      description: Submit a Stellar transaction hash for a payment intent
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - transactionHash
+              properties:
+                transactionHash:
+                  type: string
+                  pattern: '^[a-f0-9]{64}$'
+                  description: 64-character hexadecimal transaction hash
+      responses:
+        '202':
+          description: Transaction submitted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  transactionHash:
+                    type: string
+        '400':
+          description: Invalid transaction hash
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Payment intent not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Payment intent expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /invoices:
+    post:
+      tags:
+        - Invoices
+      summary: Create invoice
+      description: Create a new invoice
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvoiceRequest'
+      responses:
+        '201':
+          description: Invoice created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Invoice number already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags:
+        - Invoices
+      summary: List invoices
+      description: List all invoices for the authenticated merchant
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [DRAFT, OPEN, PAID, CANCELLED, EXPIRED]
+      responses:
+        '200':
+          description: List of invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Invoice'
+
+  /invoices/{id}:
+    get:
+      tags:
+        - Invoices
+      summary: Get invoice
+      description: Get a specific invoice by ID
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Invoice retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '404':
+          description: Invoice not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags:
+        - Invoices
+      summary: Update invoice
+      description: Update an invoice (only DRAFT invoices can be updated)
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateInvoiceRequest'
+      responses:
+        '200':
+          description: Invoice updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          description: Cannot update non-DRAFT invoice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /invoices/{id}/send:
+    post:
+      tags:
+        - Invoices
+      summary: Send invoice
+      description: Send an invoice (changes status to OPEN and creates payment intent)
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Invoice sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          description: Cannot send non-DRAFT invoice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /invoices/{id}/cancel:
+    post:
+      tags:
+        - Invoices
+      summary: Cancel invoice
+      description: Cancel an invoice
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Invoice cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          description: Cannot cancel paid invoice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+
+    RegisterRequest:
+      type: object
+      required:
+        - email
+        - password
+        - name
+        - businessName
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+        name:
+          type: string
+        businessName:
+          type: string
+
+    RegisterResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+
+    LoginResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        businessName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CreatePaymentIntentRequest:
+      type: object
+      required:
+        - amount
+        - asset
+        - recipient
+      properties:
+        amount:
+          type: string
+          description: Payment amount as string to preserve precision
+        asset:
+          type: string
+          description: Stellar asset code (e.g., USDC, XLM)
+        recipient:
+          type: string
+          description: Stellar public key to receive payment
+        metadata:
+          type: object
+          description: Optional metadata
+        idempotencyKey:
+          type: string
+          description: Optional idempotency key
+
+    PaymentIntent:
+      type: object
+      properties:
+        id:
+          type: string
+        merchantId:
+          type: string
+        amount:
+          type: string
+        asset:
+          type: string
+        recipient:
+          type: string
+        status:
+          type: string
+          enum: [CREATED, PENDING, CONFIRMED, FAILED, EXPIRED]
+        transactionHash:
+          type: string
+        metadata:
+          type: object
+        idempotencyKey:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateInvoiceRequest:
+      type: object
+      required:
+        - invoiceNumber
+        - amount
+        - asset
+      properties:
+        invoiceNumber:
+          type: string
+        customerName:
+          type: string
+        customerEmail:
+          type: string
+          format: email
+        description:
+          type: string
+        amount:
+          type: string
+        asset:
+          type: string
+        dueDate:
+          type: string
+          format: date
+        metadata:
+          type: object
+
+    UpdateInvoiceRequest:
+      type: object
+      properties:
+        customerName:
+          type: string
+        customerEmail:
+          type: string
+        description:
+          type: string
+        amount:
+          type: string
+        dueDate:
+          type: string
+          format: date
+
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+        merchantId:
+          type: string
+        invoiceNumber:
+          type: string
+        customerName:
+          type: string
+        customerEmail:
+          type: string
+        description:
+          type: string
+        amount:
+          type: string
+        asset:
+          type: string
+        status:
+          type: string
+          enum: [DRAFT, OPEN, PAID, CANCELLED, EXPIRED]
+        dueDate:
+          type: string
+          format: date-time
+        paymentIntentId:
+          type: string
+        metadata:
+          type: object
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time

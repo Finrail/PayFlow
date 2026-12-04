@@ -199,6 +199,118 @@ describe('PayFlow SDK', () => {
     });
   });
 
+  describe('invoices.get', () => {
+    it('should get an invoice', async () => {
+      const mockResponse = {
+        id: 'inv_test123',
+        invoiceNumber: 'INV-001',
+        amount: '500',
+        status: 'DRAFT',
+      };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockResponse,
+      });
+
+      const result = await payflow.invoices.get('inv_test123');
+
+      expect(result).toEqual(mockResponse);
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3001/api/v1/invoices/inv_test123',
+        expect.objectContaining({
+          method: 'GET',
+        })
+      );
+    });
+  });
+
+  describe('invoices.list', () => {
+    it('should list invoices', async () => {
+      const mockResponse = [
+        { id: 'inv_test123', invoiceNumber: 'INV-001', amount: '500' },
+        { id: 'inv_test456', invoiceNumber: 'INV-002', amount: '1000' },
+      ];
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockResponse,
+      });
+
+      const result = await payflow.invoices.list();
+
+      expect(result).toEqual(mockResponse);
+    });
+
+    it('should pass query parameters', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      });
+
+      await payflow.invoices.list({ limit: 10, status: 'PAID' });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('limit=10'),
+        expect.any(Object)
+      );
+    });
+  });
+
+  describe('invoices.update', () => {
+    it('should update an invoice', async () => {
+      const mockResponse = {
+        id: 'inv_test123',
+        invoiceNumber: 'INV-001',
+        customerName: 'Updated Name',
+        amount: '600',
+        status: 'DRAFT',
+      };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockResponse,
+      });
+
+      const result = await payflow.invoices.update('inv_test123', {
+        customerName: 'Updated Name',
+        amount: '600',
+      });
+
+      expect(result).toEqual(mockResponse);
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3001/api/v1/invoices/inv_test123',
+        expect.objectContaining({
+          method: 'PATCH',
+        })
+      );
+    });
+  });
+
+  describe('invoices.cancel', () => {
+    it('should cancel an invoice', async () => {
+      const mockResponse = {
+        id: 'inv_test123',
+        status: 'CANCELLED',
+      };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockResponse,
+      });
+
+      const result = await payflow.invoices.cancel('inv_test123');
+
+      expect(result).toEqual(mockResponse);
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3001/api/v1/invoices/inv_test123/cancel',
+        expect.objectContaining({
+          method: 'POST',
+        })
+      );
+    });
+  });
+
   describe('verifyWebhookSignature', () => {
     it('should verify valid webhook signature', () => {
       const payload = {
@@ -210,11 +322,107 @@ describe('PayFlow SDK', () => {
       };
 
       const secret = 'test-secret';
+      const crypto = require('crypto');
+      const hmac = crypto.createHmac('sha256', secret);
+      hmac.update(JSON.stringify(payload));
+      const validSignature = `sha256=${hmac.digest('hex')}`;
 
-      const signature = payflow.verifyWebhookSignature(payload, 'some-signature', secret);
+      const result = payflow.verifyWebhookSignature(payload, validSignature, secret);
 
-      // This will fail with the wrong signature, but tests the function exists
-      expect(typeof signature).toBe('boolean');
+      expect(result).toBe(true);
+    });
+
+    it('should reject invalid webhook signature', () => {
+      const payload = {
+        event: 'payment.confirmed',
+        payment_id: 'pi_test123',
+        amount: '50',
+        asset: 'USDC',
+      };
+
+      const secret = 'test-secret';
+
+      const result = payflow.verifyWebhookSignature(payload, 'invalid-signature', secret);
+
+      expect(result).toBe(false);
+    });
+  });
+
+  describe('timeout configuration', () => {
+    it('should use default timeout', async () => {
+      const client = new PayFlow({
+        apiKey: 'test-key',
+        timeout: 1000,
+      });
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({}),
+      });
+
+      await client.paymentIntents.get('pi_test123');
+
+      expect(mockFetch).toHaveBeenCalled();
+    });
+
+    it('should handle timeout errors', async () => {
+      const client = new PayFlow({
+        apiKey: 'test-key',
+        timeout: 1,
+      });
+
+      mockFetch.mockImplementationOnce(() =>
+        new Promise((resolve) => setTimeout(resolve, 100))
+      );
+
+      await expect(client.paymentIntents.get('pi_test123')).rejects.toThrow();
+    });
+  });
+
+  describe('idempotency key', () => {
+    it('should use provided idempotency key', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: 'pi_test123' }),
+      });
+
+      await payflow.paymentIntents.create({
+        amount: '50',
+        asset: 'USDC',
+        recipient: 'GTEST1234567890123456789012345678901234567890123456789012345678',
+        idempotencyKey: 'custom-key-123',
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'Idempotency-Key': 'custom-key-123',
+          }),
+        })
+      );
+    });
+
+    it('should generate idempotency key if not provided', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: 'pi_test123' }),
+      });
+
+      await payflow.paymentIntents.create({
+        amount: '50',
+        asset: 'USDC',
+        recipient: 'GTEST1234567890123456789012345678901234567890123456789012345678',
+      });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'Idempotency-Key': expect.any(String),
+          }),
+        })
+      );
     });
   });
 });
