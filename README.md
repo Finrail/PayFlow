@@ -525,8 +525,8 @@ MIT License - see [LICENSE](LICENSE) for details.
 ## 💬 Support
 
 - **Documentation**: [docs/](docs/)
-- **Issues**: [GitHub Issues](https://github.com/your-org/payflow/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/your-org/payflow/discussions)
+- **Issues**: [GitHub Issues](https://github.com/Finrail/PayFlow/Issues)
+- **Discussions**: [GitHub Discussions](https://github.com/Finrail/PayFlow/discussions)
 
 ---
 
