@@ -61,6 +61,10 @@ Thumbs.db
 # Soroban contract WASM
 contracts/payment/target/wasm32-unknown-unknown/release/*.wasm
 
+# env
+.env
+.env.exam
+
 # Soroban keys
 *.soroban
 
