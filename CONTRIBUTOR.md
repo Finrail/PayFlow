@@ -51,7 +51,7 @@ PayFlow/
 
 1. Clone the repository:
 ```bash
-git clone https://github.com/your-org/payflow.git
+git clone https://github.com/Finrail/PayFlow.git
 cd payflow
 ```
 
